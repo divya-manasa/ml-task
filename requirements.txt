@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+python-multipart
+opencv-python
+numpy
+torch
+torchvision
+ultralytics
+scipy
+scikit-learn
+pillow
+matplotlib
+requests
+pydantic

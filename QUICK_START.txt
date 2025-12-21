@@ -1,0 +1,301 @@
+POULTRY FARM CCTV ANALYSIS - QUICK REFERENCE
+================================================================================
+
+INSTALLATION (5 minutes)
+================================================================================
+
+Option 1: Automated Setup (Recommended)
+  bash setup.sh                          # All-in-one installation
+
+Option 2: Manual Setup
+  pip install -r requirements.txt        # Install dependencies
+  mkdir -p outputs data tests            # Create directories
+  python -c "from ultralytics import YOLO; YOLO('yolov8m.pt')" # Download model
+
+RUNNING THE SYSTEM
+================================================================================
+
+Start API Server:
+  python app.py
+  # Server at http://localhost:8000
+  # API docs at http://localhost:8000/docs
+
+Programmatic Usage:
+  python example_usage.py                # Run examples
+  python example_usage.py --example video       # Just video processing
+  python example_usage.py --example calibration # Just calibration
+
+API USAGE
+================================================================================
+
+Health Check:
+  curl http://localhost:8000/health
+
+Analyze Video:
+  curl -X POST "http://localhost:8000/analyze_video" \
+    -F "file=@video.mp4" \
+    -F "fps_sample=1" \
+    -F "conf_thresh=0.5" \
+    -F "save_video=true"
+
+Download Results:
+  curl http://localhost:8000/download/annotated_video.mp4 > result.mp4
+  curl http://localhost:8000/download/bird_counts.csv > counts.csv
+
+Get Configuration:
+  curl http://localhost:8000/config
+
+CONFIGURATION
+================================================================================
+
+Edit config.py to adjust:
+
+Detection:
+  YOLO_MODEL = "yolov8m.pt"              # Model size (n/s/m/l/x)
+  DEFAULT_CONF_THRESH = 0.5              # Lower = more detections
+  DEFAULT_IOU_THRESH = 0.45              # NMS threshold
+
+Tracking:
+  MAX_LOST_FRAMES = 30                   # Frames bird can disappear
+  BYTETRACK_HIGH_THRESH = 0.6            # Matching threshold
+  MIN_TRACK_LENGTH = 5                   # Detections to confirm
+
+Weight:
+  BBOX_AREA_MIN = 500                    # Smallest expected bird
+  BBOX_AREA_MAX = 5000                   # Largest expected bird
+
+VIDEO OUTPUT:
+  OUTPUT_VIDEO_FPS = 15                  # Speed of output
+  VIDEO_CODEC = "mp4v"                   # Format
+
+TROUBLESHOOTING
+================================================================================
+
+Problem: Low detection accuracy
+  Solution 1: Increase model size
+    YOLO_MODEL = "yolov8l.pt"
+  Solution 2: Lower confidence threshold
+    DEFAULT_CONF_THRESH = 0.4
+  Solution 3: Fine-tune on farm data (see README.md)
+
+Problem: ID switches / tracking errors
+  Solution 1: Increase matching threshold
+    BYTETRACK_HIGH_THRESH = 0.7
+  Solution 2: Reduce persistence
+    MAX_LOST_FRAMES = 20
+  Solution 3: Improve video quality/resolution
+
+Problem: Slow processing
+  Solution 1: Use smaller model
+    YOLO_MODEL = "yolov8n.pt"
+  Solution 2: Skip frames
+    fps_sample = 5  (in API call)
+  Solution 3: Use GPU
+    Ensure CUDA installed
+
+Problem: Weight estimates are wrong
+  Note: Current system outputs INDEX (0-1), not grams
+  Solution: Calibrate with farm data (see below)
+
+WEIGHT CALIBRATION
+================================================================================
+
+Step 1: Collect Measurements
+
+For 10-20 birds:
+  - Weigh each bird on scale → weight_grams
+  - Record bounding box from video → bbox_pixels
+
+Example:
+  bird_1: 1200g, bbox=[120,80,200,160]  (area=8000px)
+  bird_2: 1500g, bbox=[150,100,230,180] (area=8000px)
+  bird_3: 1800g, bbox=[180,120,260,200] (area=8000px)
+
+Step 2: Calibrate
+
+```python
+from src.calibration import WeightCalibrator
+
+calibrator = WeightCalibrator()
+calibrator.add_sample("bird_1", 1200, 8000)
+calibrator.add_sample("bird_2", 1500, 8800)
+calibrator.add_sample("bird_3", 1800, 10000)
+# ... add all 10-20 birds
+
+params = calibrator.calibrate_linear_bbox_area()
+# Linear fit: weight = slope * bbox_area + intercept
+
+calibrator.save_calibration('my_farm_calibration.json')
+```
+
+Step 3: Use Calibration in Production
+
+```python
+calibrator.load_calibration('my_farm_calibration.json')
+
+for track in tracks:
+    bbox_area = (bbox[2]-bbox[0]) * (bbox[3]-bbox[1])
+    weight_grams = calibrator.predict_weight_bbox_area(bbox_area)
+    print(f"Bird {track.track_id}: {weight_grams:.0f}g")
+```
+
+CODE STRUCTURE
+================================================================================
+
+src/
+  detection.py       → BirdDetector (YOLOv8)
+  tracking.py        → ByteTracker (multi-object tracking)
+  counting.py        → BirdCounter (time-series counts)
+  weight_estimation.py → WeightEstimator (visual features)
+  video_processor.py → VideoProcessor (main pipeline)
+  annotation.py      → VideoAnnotator (frame markup)
+  calibration.py     → WeightCalibrator (farm calibration)
+
+app.py              → FastAPI server
+config.py           → Configuration constants
+example_usage.py    → Programmatic examples
+
+OUTPUT FILES
+================================================================================
+
+After analysis, check outputs/ directory:
+
+annotated_video.mp4       → Video with boxes, IDs, counts
+bird_counts.csv           → Timestamp, bird_count per frame
+weight_estimates.json     → Per-bird weight indices and confidence
+(May also include):
+  tracking_data.json      → Track history
+  statistics.json         → Summary stats
+
+PARAMETERS EXPLAINED
+================================================================================
+
+fps_sample
+  Meaning: Process every Nth frame
+  Example: fps_sample=1 processes all frames
+  Example: fps_sample=5 processes every 5th frame
+  Use: Increase for speed (less accurate but faster)
+
+conf_thresh
+  Meaning: Confidence threshold for detection (0.0-1.0)
+  Example: conf_thresh=0.5 keeps detections with 50%+ confidence
+  Use: Lower (0.4) for more detections, higher (0.7) for fewer/better
+
+iou_thresh
+  Meaning: IoU threshold for duplicate removal (NMS)
+  Example: iou_thresh=0.45 removes overlapping boxes with >45% overlap
+  Use: Lower for stricter NMS, higher for looser
+
+max_lost_frames
+  Meaning: Frames a bird can disappear before terminating track
+  Example: max_lost_frames=30 allows 1 second absence at 30fps
+  Use: Increase for dense flocks, decrease to prevent ghosts
+
+PERFORMANCE
+================================================================================
+
+Model Speed (GPU):
+  yolov8n: 40+ fps     (fast, less accurate)
+  yolov8s: 30 fps      (good balance)
+  yolov8m: 15-20 fps   (accurate)
+  yolov8l: 8-10 fps    (very accurate)
+  yolov8x: 3-5 fps     (excellent, slow)
+
+Memory:
+  GPU: 2-4 GB VRAM (depending on model)
+  CPU: 1-2 GB RAM
+  Disk: ~500 MB per hour of output video
+
+Typical Timing:
+  1-minute video: 2-10 seconds (depending on model)
+  1-hour video: 2-10 minutes (depending on model)
+
+IMPORTANT NOTES
+================================================================================
+
+1. Weight Estimates (Current)
+   - System outputs INDEX (0-1 scale)
+   - NOT grams without calibration
+   - Index interpretation:
+     * 0.2 = small bird
+     * 0.5 = medium bird
+     * 0.8 = large bird
+
+2. Tracking IDs
+   - Unique per video session
+   - Reset between videos
+   - Used to prevent double-counting
+
+3. Confidence Scores
+   - Detection confidence (per frame)
+   - Track confidence (average of detections)
+   - Weight confidence (based on track stability)
+
+4. Occlusion Handling
+   - Birds can be temporarily occluded
+   - Same ID maintained if re-identified within max_lost_frames
+   - Prevents double-counting of overlapping birds
+
+5. Fixed Camera Assumption
+   - System assumes stationary camera
+   - Won't work with moving/panning camera
+   - Camera drift OK if <5 pixels/minute
+
+COMMON WORKFLOWS
+================================================================================
+
+Workflow 1: Quick Count
+  1. Upload video to API
+  2. Get count_history (timestamps and counts)
+  3. Use to monitor flock size over time
+
+Workflow 2: Weight Analysis
+  1. Calibrate with 10-20 farm birds
+  2. Run analysis on video
+  3. Get weight_estimates for all detected birds
+  4. Compare against farm scales
+
+Workflow 3: Video Review
+  1. Run analysis with save_video=true
+  2. Download annotated_video.mp4
+  3. Review bounding boxes and tracking IDs
+  4. Adjust parameters if needed
+
+Workflow 4: Batch Processing
+  1. Process multiple videos programmatically
+  2. Aggregate counts and weight estimates
+  3. Generate farm-wide reports
+
+NEXT STEPS
+================================================================================
+
+For Better Results:
+
+1. Fine-tune YOLOv8 on your farm's data
+   - Collect 500+ labeled images
+   - Follow instructions in README.md
+
+2. Calibrate weights for your farm
+   - Weigh 10-20 birds with scale
+   - Measure their bounding boxes
+   - Run calibration (5 minutes)
+
+3. Optimize parameters for your conditions
+   - Test with sample videos
+   - Adjust thresholds iteratively
+   - Document best settings
+
+For Production:
+
+1. Set up automated video capture
+2. Run analysis on schedule
+3. Monitor trends over time
+4. Alert on anomalies
+
+Support:
+- See README.md for detailed documentation
+- See example_usage.py for code examples
+- Check config.py for all parameters
+- Review src/*.py for implementation details
+
+================================================================================
