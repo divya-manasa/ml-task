@@ -164,8 +164,11 @@ async def analyze_video(
         
         logger.info(f"Saving uploaded file: {file.filename}")
         with open(temp_video_path, 'wb') as temp_file:
-            contents = await file.read()
-            temp_file.write(contents)
+            while True:
+                chunk = await file.read(1024 * 1024)  # 1MB chunks
+                if not chunk:
+                    break
+                temp_file.write(chunk)
         
         logger.info(f"Processing video: {file.filename}")
         
