@@ -4,7 +4,7 @@ Uses visual features to estimate relative bird weight
 """
 
 import logging
-from typing import List, Dict, Any, Tuple, Optional
+from typing import List, Dict, Any, Optional
 import numpy as np
 from dataclasses import dataclass, asdict
 import json
