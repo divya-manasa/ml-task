@@ -521,16 +521,23 @@ DEFAULT_FPS_SAMPLE = 5         # Process every 5th frame
 
 ### 1. Fine-tune on Poultry-Specific Data
 
-The default YOLOv8 is trained on COCO (general objects). For best results:
+The default YOLOv8 is trained on COCO (general objects). For best results, fine-tune it on farm-specific data. We provide tools to automate this process:
 
-1. **Collect labeled data**: 500+ poultry farm images with bird bounding boxes
-   - Vary conditions: lighting, time of day, flock density
-   - Include close-ups and distant birds
-   - Vary camera angles and heights
+1. **Generate or Download a Dataset**:
+   You can either create a small synthetic dataset for testing or set up an existing dataset:
+   ```bash
+   # Create a small synthetic dataset for testing pipeline
+   python create_test_dataset.py --num-images 50 --dataset poultry_dataset
+
+   # Or setup/verify an existing dataset
+   python download_dataset.py --setup --dataset poultry_dataset
+   python download_dataset.py --split /path/to/source/images --train-ratio 0.8
+   ```
 
 2. **Format as YOLO dataset**:
+   The scripts above will automatically arrange your data into the standard YOLO format and create `data.yaml`:
    ```
-   dataset/
+   poultry_dataset/
    ├── images/train/
    ├── labels/train/     # *.txt files with class and bbox
    ├── images/val/
@@ -538,20 +545,16 @@ The default YOLOv8 is trained on COCO (general objects). For best results:
    ```
 
 3. **Fine-tune YOLOv8**:
-   ```python
-   from ultralytics import YOLO
+   Use the `fine_tune.py` script to train, validate, and test your custom model (optimized for CPU/GPU):
+   ```bash
+   # Train on your dataset (defaults to YOLOv8m)
+   python fine_tune.py --train --epochs 30 --dataset poultry_dataset/data.yaml
    
-   model = YOLO('yolov8m.pt')
-   results = model.train(
-       data='path/to/dataset/data.yaml',
-       epochs=50,
-       imgsz=640,
-       patience=20,
-       save=True
-   )
+   # Test model on an image directory
+   python fine_tune.py --test-images /path/to/test/images
    
-   # Save fine-tuned model
-   model.export(format='pt')
+   # Export model to a different format
+   python fine_tune.py --export onnx
    ```
 
 ### 2. Optimize Tracking Parameters
