@@ -5,7 +5,6 @@ Produces bird counts over time using tracked IDs
 
 import logging
 from typing import Dict, List, Tuple
-from collections import defaultdict
 import json
 
 logger = logging.getLogger(__name__)
