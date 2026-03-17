@@ -110,9 +110,8 @@ class ByteTracker:
         """
         self.frame_count += 1
         
-        # Separate high-conf and low-conf detections
+        # Extract high-conf detections
         high_conf_dets = [d for d in detections if d['confidence'] >= self.high_thresh]
-        low_conf_dets = [d for d in detections if self.low_thresh <= d['confidence'] < self.high_thresh]
         
         # First pass: match high-confidence detections with active tracks
         matched_tracks, unmatched_dets = self._match_detections(
