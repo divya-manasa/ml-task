@@ -276,17 +276,21 @@ class WeightEstimator:
     
     def set_feature_weights(self, weights: Dict[str, float]):
         """
-        Update feature weights dynamically.
+        Update feature weights dynamically and ensure they sum to 1.0.
         
         Args:
-            weights: Dict with keys 'bbox_area', 'aspect_ratio', 'movement_speed', 'activity_level'
+            weights: Dict with keys to update. If partial keys are provided,
+                    the entire feature_weights set is re-normalized.
         """
-        # Normalize weights to sum to 1
-        total = sum(weights.values())
+        # Create a copy and update
+        new_weights = self.feature_weights.copy()
+        new_weights.update(weights)
+
+        # Normalize all weights to sum to 1.0
+        total = sum(new_weights.values())
         if total > 0:
-            normalized = {k: v/total for k, v in weights.items()}
-            self.feature_weights.update(normalized)
-            logger.info(f"Updated feature weights: {self.feature_weights}")
+            self.feature_weights = {k: v/total for k, v in new_weights.items()}
+            logger.info(f"Updated and normalized feature weights: {self.feature_weights}")
 
 
 def save_weight_estimates(estimates: List[WeightEstimate], output_path: str):
